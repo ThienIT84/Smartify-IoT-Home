@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Smartify Splash Screen</title>
+<!-- Tailwind CSS v3 CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<style data-purpose="custom-animations">
+    /* Spinner rotation animation */
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-slow {
+      animation: spin 1.5s linear infinite;
+    }
+  </style>
+<style data-purpose="layout-styling">
+    /* Ensuring the splash screen covers the entire mobile viewport */
+    .splash-container {
+      background-color: #4A6FFF; /* Primary Blue from reference image */
+      height: 100dvh; /* Dynamic viewport height for mobile browsers */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+  </style>
+</head>
+<body class="m-0 p-0 overflow-hidden font-sans">
+<!-- BEGIN: SplashContainer -->
+<main class="splash-container text-white px-6" data-purpose="splash-screen">
+<!-- BEGIN: Status Bar Placeholder (iOS Style) -->
+<header class="absolute top-0 w-full flex justify-between items-center px-8 py-3 opacity-90" data-purpose="ios-status-bar">
+<div class="text-sm font-semibold">9:41</div>
+<div class="flex items-center space-x-1.5">
+<!-- Signal Strength -->
+<div class="flex items-end space-x-0.5 h-3">
+<div class="w-0.5 h-1.5 bg-white rounded-full"></div>
+<div class="w-0.5 h-2 bg-white rounded-full"></div>
+<div class="w-0.5 h-2.5 bg-white rounded-full"></div>
+<div class="w-0.5 h-3 bg-white opacity-40 rounded-full"></div>
+</div>
+<!-- Wifi -->
+<svg class="w-4 h-4" fill="currentColor" viewbox="0 0 24 24"><path d="M12 21l-12-18h24z"></path></svg>
+<!-- Battery -->
+<div class="w-6 h-3 border border-white rounded-sm relative flex items-center p-0.5">
+<div class="bg-white h-full w-4/5 rounded-sm"></div>
+<div class="absolute -right-1 w-0.5 h-1 bg-white rounded-r-full"></div>
+</div>
+</div>
+</header>
+<!-- END: Status Bar Placeholder -->
+<!-- BEGIN: Brand Identity -->
+<section class="flex flex-col items-center mb-24" data-purpose="branding-section">
+<!-- Shield Logo Container -->
+<div class="mb-6 w-32 h-32 flex items-center justify-center" data-purpose="logo-container">
+<!-- SVG recreation of the shield icon with wifi waves -->
+<svg class="w-full h-full text-white" fill="none" viewbox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+<!-- Shield Background Shape -->
+<path d="M50 15C40 15 20 25 15 45C15 65 25 85 50 85C75 85 85 65 85 45C80 25 60 15 50 15Z" fill="#E2E8F0"></path>
+<!-- Wifi/Radio Waves -->
+<path d="M35 55C35 48.5 41.5 42 50 42C58.5 42 65 48.5 65 55" stroke="#4A6FFF" stroke-linecap="round" stroke-width="5"></path>
+<path d="M41 59C41 55.5 44.5 52 50 52C55.5 52 59 55.5 59 59" stroke="#4A6FFF" stroke-linecap="round" stroke-width="5"></path>
+<circle cx="50" cy="64" fill="#4A6FFF" r="3"></circle>
+</svg>
+</div>
+<!-- Brand Name -->
+<h1 class="text-4xl font-bold tracking-tight" data-purpose="brand-name">
+        Smartify
+      </h1>
+</section>
+<!-- END: Brand Identity -->
+<!-- BEGIN: Loading Section -->
+<footer class="absolute bottom-16 flex justify-center w-full" data-purpose="loading-footer">
+<!-- Circular Loading Spinner -->
+<div class="relative w-12 h-12">
+<div class="absolute inset-0 rounded-full border-4 border-white opacity-20"></div>
+<div class="absolute inset-0 rounded-full border-4 border-t-transparent border-l-transparent border-r-transparent border-white animate-spin-slow"></div>
+</div>
+</footer>
+<!-- END: Loading Section -->
+</main>
+<!-- END: SplashContainer -->
+</body></html>

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Smartify - Let's Get Started</title>
+<!-- Tailwind CSS CDN with plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<style data-purpose="custom-typography">
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+  </style>
+<style data-purpose="layout-adjustments">
+    /* Ensuring the mobile view fits the requested proportions */
+    .app-container {
+      max-width: 430px; /* Standard mobile width for preview */
+      min-height: 100vh;
+      margin: 0 auto;
+      background-color: #E5E7EB; /* Light grey background matching image */
+    }
+    .social-btn {
+      transition: background-color 0.2s;
+    }
+    .social-btn:active {
+      background-color: #D1D5DB;
+    }
+  </style>
+</head>
+<body class="bg-gray-200">
+<!-- BEGIN: MainContainer -->
+<main class="app-container flex flex-col items-center px-8 py-12 relative">
+<!-- Status Bar Simulation -->
+<div class="w-full flex justify-between items-center mb-10 px-2 text-sm font-semibold text-gray-800" data-purpose="status-bar">
+<span>9:41</span>
+<div class="flex gap-1 items-center">
+<svg class="w-4 h-4" fill="currentColor" viewbox="0 0 24 24"><path d="M12 21l-12-18h24z"></path></svg>
+<svg class="w-4 h-4" fill="currentColor" viewbox="0 0 24 24"><path d="M11.5 20l-11.5-11.5 1.5-1.5 10 10 10-10 1.5 1.5z"></path></svg>
+<div class="w-6 h-3 border border-gray-800 rounded-sm"></div>
+</div>
+</div>
+<!-- BEGIN: BrandLogo -->
+<div class="mb-12" data-purpose="logo-container">
+<!-- Blue shield icon with wifi signal as per image -->
+<div class="w-24 h-24 bg-[#4F70FF] flex items-center justify-center" style="clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);">
+<svg class="w-12 h-12 text-white" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" viewbox="0 0 24 24">
+<path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+<path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+<path d="M8.59 16.11a6 6 0 0 1 6.82 0"></path>
+<line x1="12" x2="12.01" y1="20" y2="20"></line>
+</svg>
+</div>
+</div>
+<!-- END: BrandLogo -->
+<!-- BEGIN: HeaderSection -->
+<section class="text-center mb-12" data-purpose="welcome-text">
+<h1 class="text-3xl font-bold text-gray-800 mb-2">Let's Get Started!</h1>
+<p class="text-gray-500 font-medium text-lg">Let's dive in into your account</p>
+</section>
+<!-- END: HeaderSection -->
+<!-- BEGIN: SocialLogins -->
+<section class="w-full space-y-4 mb-16" data-purpose="social-auth-buttons">
+<!-- Google -->
+<button class="social-btn w-full bg-gray-100 rounded-full py-4 px-6 flex items-center shadow-sm border border-transparent">
+<img alt="Google Logo" class="w-6 h-6 mr-4" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAjpsraA9Zn8otxSC_64tLZKcrODP_o2ZjrTzQ6wD0S87EAaDAGJrE6ZXUk-s804iqA017sdy86b9KdMoN8O57m6IPotcv2TJwtmDgWpSWi8JqwW11hLfoqN2LoDIg3eneUUZbEiQQzCf2Oy4y2kCCcNIWeGxjSirI-12pSXb94YpkI19uJAbGkTCWoRl4kn-EuCDlQwUOdOlif_xKgiunq_nK2xw6dnIFkag4VEoo4lnmNdlJWM9Ohy1a1O-TunZ-nSc_mQ6kWw5Dq"/>
+<span class="flex-1 text-center font-semibold text-gray-700">Continue with Google</span>
+</button>
+<!-- Apple -->
+<button class="social-btn w-full bg-gray-100 rounded-full py-4 px-6 flex items-center shadow-sm border border-transparent">
+<svg class="w-6 h-6 mr-4" fill="currentColor" viewbox="0 0 384 512"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"></path></svg>
+<span class="flex-1 text-center font-semibold text-gray-700">Continue with Apple</span>
+</button>
+<!-- Facebook -->
+<button class="social-btn w-full bg-gray-100 rounded-full py-4 px-6 flex items-center shadow-sm border border-transparent">
+<svg class="w-6 h-6 mr-4 text-blue-600" fill="currentColor" viewbox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.469h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.469h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"></path></svg>
+<span class="flex-1 text-center font-semibold text-gray-700">Continue with Facebook</span>
+</button>
+<!-- Twitter -->
+<button class="social-btn w-full bg-gray-100 rounded-full py-4 px-6 flex items-center shadow-sm border border-transparent">
+<svg class="w-6 h-6 mr-4 text-sky-400" fill="currentColor" viewbox="0 0 24 24"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.84 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"></path></svg>
+<span class="flex-1 text-center font-semibold text-gray-700">Continue with Twitter</span>
+</button>
+</section>
+<!-- END: SocialLogins -->
+<!-- BEGIN: PrimaryActions -->
+<section class="w-full space-y-4 mb-auto" data-purpose="auth-actions">
+<!-- Sign Up Button -->
+<button class="w-full bg-[#4F70FF] text-white font-bold py-5 rounded-3xl shadow-lg hover:bg-blue-600 transition-colors">
+        Sign up
+      </button>
+<!-- Sign In Button -->
+<button class="w-full bg-gray-200 text-[#4F70FF] font-bold py-5 rounded-3xl hover:bg-gray-300 transition-colors">
+        Sign in
+      </button>
+</section>
+<!-- END: PrimaryActions -->
+<!-- BEGIN: FooterLinks -->
+<footer class="w-full text-center py-6" data-purpose="footer-links">
+<div class="text-gray-500 text-sm font-medium flex justify-center items-center gap-2">
+<a class="hover:underline" href="#">Privacy Policy</a>
+<span class="text-gray-300">•</span>
+<a class="hover:underline" href="#">Terms of Service</a>
+</div>
+</footer>
+<!-- END: FooterLinks -->
+</main>
+<!-- END: MainContainer -->
+</body></html>
