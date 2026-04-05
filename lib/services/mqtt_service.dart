@@ -12,9 +12,10 @@ class MqttService {
   final ValueNotifier<PzemData> pzemData = ValueNotifier(PzemData.empty());
 
   // Default Topics
-  final String cmdTopic = 'home/livingroom/relay/set';
-  final String stateTopic = 'home/livingroom/relay/state';
-  final String pzemTopic = 'home/livingroom/pzem/data';
+  final String cmdTopic = 'esp32c3/lamp/set';
+  final String stateTopic = 'esp32c3/lamp/state';
+  final String pzemTopic = 'esp32c3/pzem/data';
+  final String resetTopic = 'esp32c3/prov_thien/reset';
 
   Future<void> connect(String server, {int port = 1883}) async {
     client = MqttServerClient(server, 'flutter_client_${DateTime.now().millisecondsSinceEpoch}');
@@ -54,7 +55,14 @@ class MqttService {
       final topic = c[0].topic;
 
       if (topic == stateTopic) {
-        relayState.value = pt == '1';
+        try {
+          final data = jsonDecode(pt);
+          relayState.value = data['relay'] == 'on';
+        } catch (e) {
+          // Fallback for raw string if JSON parsing fails
+          relayState.value = pt == 'on' || pt == '1';
+          debugPrint('Error parsing relay state JSON: $e');
+        }
       } else if (topic == pzemTopic) {
         try {
           final data = jsonDecode(pt);
@@ -67,9 +75,23 @@ class MqttService {
   }
 
   void toggleRelay(bool state) {
+    if (client.connectionStatus?.state != MqttConnectionState.connected) {
+      debugPrint('MQTT Client not connected: ${client.connectionStatus?.state}');
+      return;
+    }
     final builder = MqttClientPayloadBuilder();
-    builder.addString(state ? '1' : '0');
+    builder.addString(state ? 'on' : 'off');
     client.publishMessage(cmdTopic, MqttQos.exactlyOnce, builder.payload!);
+  }
+
+  void remoteReset() {
+    if (client.connectionStatus?.state != MqttConnectionState.connected) {
+      debugPrint('MQTT Client not connected, cannot reset');
+      return;
+    }
+    final builder = MqttClientPayloadBuilder();
+    builder.addString('reset');
+    client.publishMessage(resetTopic, MqttQos.exactlyOnce, builder.payload!);
   }
 
   void _onConnected() {
@@ -90,15 +112,15 @@ class MqttService {
   }
 
   /// Subscribes to wildcard topics and collects unique device topics for [duration].
-  /// Returns a set of discovered topic strings like "home/livingroom/relay".
+  /// Updated to match esp32c3 schema.
   Future<Set<String>> discoverDevices({
     Duration duration = const Duration(seconds: 10),
   }) async {
     if (!isConnected.value) return {};
 
     final discovered = <String>{};
-    const wildcardState = 'home/+/+/state';
-    const wildcardData = 'home/+/+/data';
+    const wildcardState = 'esp32c3/+/state';
+    const wildcardData = 'esp32c3/+/data';
 
     client.subscribe(wildcardState, MqttQos.atMostOnce);
     client.subscribe(wildcardData, MqttQos.atMostOnce);
@@ -106,9 +128,9 @@ class MqttService {
     final sub = client.updates?.listen((messages) {
       for (final msg in messages) {
         final parts = msg.topic.split('/');
-        // topic format: home/{room}/{device}/state|data
-        if (parts.length == 4 && parts[0] == 'home') {
-          discovered.add('${parts[0]}/${parts[1]}/${parts[2]}');
+        // topic format: esp32c3/{device}/state|data
+        if (parts.length == 3 && parts[0] == 'esp32c3') {
+          discovered.add('${parts[0]}/${parts[1]}');
         }
       }
     });

@@ -4,7 +4,10 @@
 class AppConstants {
   AppConstants._();
 
-  /// MQTT broker address used for development (emulator localhost).
+  /// MQTT broker hostname for mDNS resolution.
+  static const String mqttBrokerHostname = 'thanhthien';
+
+  /// MQTT broker address used as fallback.
   static const String mqttBrokerAddress = '10.0.2.2';
 
   /// Environment variable keys used to load configuration.

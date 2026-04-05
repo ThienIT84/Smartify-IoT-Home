@@ -16,6 +16,8 @@ import '../../device_control/screens/speaker_control_screen.dart';
 import '../../device_setup/screens/add_device_screen.dart';
 import '../../reports/screens/reports_screen.dart';
 import '../../smart/screens/smart_screen.dart';
+import 'package:provider/provider.dart';
+import '../../../services/mdns_service.dart';
 import '../widgets/voice_control_screen.dart';
 import '../dashboard_provider.dart';
 import '../widgets/weather_card.dart';
@@ -36,7 +38,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _provider.connectMqtt();
+    // Use mDNS discovery if MdnsService is available via Provider
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        final mdnsService = Provider.of<MdnsService>(context, listen: false);
+        _provider.connectMqtt(mdnsService: mdnsService);
+      }
+    });
   }
 
   @override
@@ -250,6 +258,18 @@ class _HomeTabState extends State<_HomeTab> {
 
   static const _roomLabels = ['All Rooms (37)', 'Living Room (8)', 'Bedroom'];
 
+  @override
+  void initState() {
+    super.initState();
+    // Initialize Smart Lamp state from MQTT if available
+    final index = _devices.indexWhere((d) => d.name == 'Smart Lamp');
+    if (index >= 0) {
+      _devices[index] = _devices[index].copyWith(
+        isOn: DashboardProvider.instance.mqttService.relayState.value,
+      );
+    }
+  }
+
   List<_DashboardDevice> get _filteredDevices {
     if (_selectedRoom == 0) return _devices;
     final room = _selectedRoom == 1 ? 'Living Room' : 'Bedroom';
@@ -257,6 +277,12 @@ class _HomeTabState extends State<_HomeTab> {
   }
 
   void _toggleDevice(String name, bool value) {
+    if (name == 'Smart Lamp') {
+      DashboardProvider.instance.toggleRelay(value);
+      // No need to call setState here for Smart Lamp as ValueListenableBuilder will handle it
+      return;
+    }
+
     final index = _devices.indexWhere((d) => d.name == name);
     if (index < 0) return;
     setState(() {
@@ -444,6 +470,28 @@ class _HomeTabState extends State<_HomeTab> {
               ),
               itemBuilder: (context, index) {
                 final device = _filteredDevices[index];
+                if (device.name == 'Smart Lamp') {
+                  return ValueListenableBuilder<bool>(
+                    valueListenable:
+                        DashboardProvider.instance.mqttService.isConnected,
+                    builder: (context, isConnected, child) {
+                      return ValueListenableBuilder<bool>(
+                        valueListenable:
+                            DashboardProvider.instance.mqttService.relayState,
+                        builder: (context, isOn, child) {
+                          return _HomeDeviceCard(
+                            device: device.copyWith(isOn: isOn),
+                            isConnected: isConnected,
+                            onToggle: (value) => _toggleDevice(device.name, value),
+                            onTap: () => _openDeviceControl(
+                                device.copyWith(isOn: isOn)),
+                          );
+                        },
+                      );
+                    },
+                  );
+                }
+
                 return _HomeDeviceCard(
                   device: device,
                   onToggle: (value) => _toggleDevice(device.name, value),
@@ -546,11 +594,13 @@ class _HomeDeviceCard extends StatelessWidget {
   final _DashboardDevice device;
   final ValueChanged<bool> onToggle;
   final VoidCallback onTap;
+  final bool isConnected;
 
   const _HomeDeviceCard({
     required this.device,
     required this.onToggle,
     required this.onTap,
+    this.isConnected = true, // Default to true for non-MQTT devices
   });
 
   @override
@@ -665,7 +715,9 @@ class _HomeDeviceCard extends StatelessWidget {
                                 ? Icons.bluetooth_rounded
                                 : Icons.wifi_rounded,
                             size: 12,
-                            color: const Color(0xFFA4A7B1),
+                            color: isConnected
+                                ? const Color(0xFF4CAF50) // Green when connected
+                                : const Color(0xFFA4A7B1), // Default gray
                           ),
                           const SizedBox(width: 5),
                           Text(

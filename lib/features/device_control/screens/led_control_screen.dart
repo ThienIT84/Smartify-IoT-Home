@@ -5,6 +5,8 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../device_setup/widgets/smart_bulb_painter.dart';
+import '../../dashboard/dashboard_provider.dart';
+import '../../../services/mqtt_service.dart';
 
 class LedControlScreen extends StatefulWidget {
   final bool initialState;
@@ -41,6 +43,11 @@ class _LedControlScreenState extends State<LedControlScreen>
     super.initState();
     _isOn = widget.initialState;
     _selectedTab = widget.initialTab.clamp(0, 2);
+
+    // If it's the Smart Lamp, synchronize with real-time MQTT state
+    if (widget.deviceName == 'Smart Lamp') {
+      _isOn = DashboardProvider.instance.mqttService.relayState.value;
+    }
   }
 
   void _toggle(bool val) {
@@ -48,8 +55,25 @@ class _LedControlScreenState extends State<LedControlScreen>
     widget.onToggle(val);
   }
 
+  Widget _buildControls(bool isOn) {
+    return _selectedTab == 0
+        ? _WhiteTab(
+            isOn: isOn,
+            brightness: _brightness,
+            deviceImagePath: widget.deviceImagePath,
+            onBrightnessChanged: (v) => setState(() => _brightness = v),
+          )
+        : _selectedTab == 1
+            ? _ColorTab(deviceImagePath: widget.deviceImagePath)
+            : const _SceneTab();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final bool currentIsOn = widget.deviceName == 'Smart Lamp'
+        ? DashboardProvider.instance.mqttService.relayState.value
+        : _isOn;
+
     return Scaffold(
       appBar: AppBar(
         elevation: 0,
@@ -105,11 +129,31 @@ class _LedControlScreenState extends State<LedControlScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        widget.deviceName,
-                        style: AppTextStyles.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Text(
+                            widget.deviceName,
+                            style: AppTextStyles.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (widget.deviceName == 'Smart Lamp') ...[
+                            const SizedBox(width: 8),
+                            ValueListenableBuilder<bool>(
+                              valueListenable: DashboardProvider
+                                  .instance.mqttService.isConnected,
+                              builder: (context, isConnected, child) {
+                                return Icon(
+                                  Icons.wifi_rounded,
+                                  size: 14,
+                                  color: isConnected
+                                      ? const Color(0xFF4CAF50)
+                                      : const Color(0xFFA4A7B1),
+                                );
+                              },
+                            ),
+                          ],
+                        ],
                       ),
                       Text(
                         widget.roomName,
@@ -122,11 +166,23 @@ class _LedControlScreenState extends State<LedControlScreen>
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 // Toggle switch
-                Switch(
-                  value: _isOn,
-                  onChanged: _toggle,
-                  activeThumbColor: AppColors.primary,
-                ),
+                widget.deviceName == 'Smart Lamp'
+                    ? ValueListenableBuilder<bool>(
+                        valueListenable:
+                            DashboardProvider.instance.mqttService.relayState,
+                        builder: (context, isOn, child) {
+                          return Switch(
+                            value: isOn,
+                            onChanged: _toggle,
+                            activeThumbColor: AppColors.primary,
+                          );
+                        },
+                      )
+                    : Switch(
+                        value: _isOn,
+                        onChanged: _toggle,
+                        activeThumbColor: AppColors.primary,
+                      ),
               ],
             ),
           ),
@@ -181,16 +237,15 @@ class _LedControlScreenState extends State<LedControlScreen>
 
           // ── Arc dial + bulb ───────────────────────────────────────────────
           Expanded(
-            child: _selectedTab == 0
-                ? _WhiteTab(
-                    isOn: _isOn,
-                    brightness: _brightness,
-                    deviceImagePath: widget.deviceImagePath,
-                    onBrightnessChanged: (v) => setState(() => _brightness = v),
+            child: widget.deviceName == 'Smart Lamp'
+                ? ValueListenableBuilder<bool>(
+                    valueListenable:
+                        DashboardProvider.instance.mqttService.relayState,
+                    builder: (context, isOn, child) {
+                      return _buildControls(isOn);
+                    },
                   )
-                : _selectedTab == 1
-                ? _ColorTab(deviceImagePath: widget.deviceImagePath)
-                : const _SceneTab(),
+                : _buildControls(_isOn),
           ),
 
           // ── Schedule button ───────────────────────────────────────────────

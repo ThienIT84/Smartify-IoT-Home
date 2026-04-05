@@ -3,11 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../widgets/smart_bulb_painter.dart';
+import '../device_setup_provider.dart';
+import '../../../services/ble_provisioning_service.dart';
 
 /// ──────────────────────────────────────────────────────────────────────────────
 /// AddDeviceScreen — unified multi-step flow:
@@ -29,6 +33,7 @@ enum _FlowStep {
   wifiProvision,
   connecting,
   connected,
+  failure,
 }
 
 /// Device model for the manual grid
@@ -36,11 +41,17 @@ class _DeviceInfo {
   final String name;
   final String imagePath;
   final String category;
+  final BluetoothDevice? bleDevice;
+  final String? mqttTopic;
+  final bool isAlreadyOnline;
 
   const _DeviceInfo({
     required this.name,
     required this.imagePath,
     required this.category,
+    this.bleDevice,
+    this.mqttTopic,
+    this.isAlreadyOnline = false,
   });
 }
 
@@ -51,6 +62,7 @@ class _ScannedProvisionPayload {
   final String displayName;
   final String topicPrefix;
   final String? ssidHint;
+  final String? pop;
 
   const _ScannedProvisionPayload({
     required this.raw,
@@ -59,6 +71,7 @@ class _ScannedProvisionPayload {
     required this.displayName,
     required this.topicPrefix,
     this.ssidHint,
+    this.pop,
   });
 
   factory _ScannedProvisionPayload.fromRaw(String rawValue) {
@@ -123,6 +136,7 @@ class _ScannedProvisionPayload {
       'topic_prefix',
     ], 'devices/${deviceId.toLowerCase()}');
     final ssidHint = _pick(parsed, const ['ssid', 'wifissid', 'wifi_ssid'], '');
+    final pop = _pick(parsed, const ['pop', 'pin', 'pass', 'password'], '');
 
     return _ScannedProvisionPayload(
       raw: raw,
@@ -131,6 +145,7 @@ class _ScannedProvisionPayload {
       displayName: displayName,
       topicPrefix: topicPrefix,
       ssidHint: ssidHint.isEmpty ? null : ssidHint,
+      pop: pop.isEmpty ? null : pop,
     );
   }
 
@@ -184,6 +199,8 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
   String _connectingLabel = 'Connecting...';
   String _connectingDetail = 'Please keep your device close to your phone.';
   bool _connectingFromProvision = false;
+  
+  BluetoothDevice? _selectedBleDevice;
 
   _ScannedProvisionPayload? _scannedPayload;
 
@@ -197,71 +214,13 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
   late final AnimationController _progressCtrl;
   late final AnimationController _pulseCtrl;
 
-  static const _categories = ['Popular', 'Lightning', 'Camera', 'Electrical'];
+  static const _categories = ['Popular', 'Lightning', 'All'];
 
   static const _allDevices = <_DeviceInfo>[
     _DeviceInfo(
-      name: 'Smart V1 CCTV',
-      imagePath: 'assets/images/smart_v1_cctv.png',
-      category: 'Popular',
-    ),
-    _DeviceInfo(
-      name: 'Smart Webcam',
-      imagePath: 'assets/images/smart_webcam.png',
-      category: 'Popular',
-    ),
-    _DeviceInfo(
-      name: 'Smart V2 CCTV',
-      imagePath: 'assets/images/smart_v2_cctv.png',
-      category: 'Popular',
-    ),
-    _DeviceInfo(
-      name: 'Smart Lamp',
+      name: 'Smart Lamp (PZEM)',
       imagePath: 'assets/images/smart_lamp_white.png',
       category: 'Popular',
-    ),
-    _DeviceInfo(
-      name: 'Smart Speaker',
-      imagePath: 'assets/images/smart_speaker.png',
-      category: 'Popular',
-    ),
-    _DeviceInfo(
-      name: 'Smart Router',
-      imagePath: 'assets/images/smart_router.png',
-      category: 'Popular',
-    ),
-    // Lightning category
-    _DeviceInfo(
-      name: 'Smart Lamp',
-      imagePath: 'assets/images/smart_lamp_white.png',
-      category: 'Lightning',
-    ),
-    // Camera category
-    _DeviceInfo(
-      name: 'Smart V1 CCTV',
-      imagePath: 'assets/images/smart_v1_cctv.png',
-      category: 'Camera',
-    ),
-    _DeviceInfo(
-      name: 'Smart Webcam',
-      imagePath: 'assets/images/smart_webcam.png',
-      category: 'Camera',
-    ),
-    _DeviceInfo(
-      name: 'Smart V2 CCTV',
-      imagePath: 'assets/images/smart_v2_cctv.png',
-      category: 'Camera',
-    ),
-    // Electrical category
-    _DeviceInfo(
-      name: 'Smart Router',
-      imagePath: 'assets/images/smart_router.png',
-      category: 'Electrical',
-    ),
-    _DeviceInfo(
-      name: 'Smart Speaker',
-      imagePath: 'assets/images/smart_speaker.png',
-      category: 'Electrical',
     ),
   ];
 
@@ -279,7 +238,7 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
       duration: const Duration(milliseconds: 2400),
     )..repeat();
 
-    _scheduleNearbyDeviceReveal();
+    _startInitialScan();
     _loadSavedSsids();
 
     if (widget.openScannerOnStart) {
@@ -300,12 +259,12 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
     super.dispose();
   }
 
-  void _scheduleNearbyDeviceReveal() {
-    Future.delayed(const Duration(seconds: 4), () {
-      if (mounted && _step == _FlowStep.scanning) {
-        setState(() => _step = _FlowStep.devicesFound);
-      }
-    });
+  Future<void> _startInitialScan() async {
+    final setupProvider = context.read<DeviceSetupProvider>();
+    await setupProvider.startFullScan();
+    if (mounted && _step == _FlowStep.scanning) {
+      setState(() => _step = _FlowStep.devicesFound);
+    }
   }
 
   Future<void> _loadSavedSsids() async {
@@ -337,15 +296,12 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
     setState(() {
       _tabIndex = index;
       if (index == 0) {
-        // Switch back to nearby scanning
         if (_step == _FlowStep.manualGrid || _step == _FlowStep.singleDevice) {
           _step = _FlowStep.scanning;
-          // Restart pulse
           if (!_pulseCtrl.isAnimating) _pulseCtrl.repeat();
-          _scheduleNearbyDeviceReveal();
+          _startInitialScan();
         }
       } else {
-        // Switch to manual
         _step = _FlowStep.manualGrid;
       }
     });
@@ -355,7 +311,15 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
     setState(() {
       _selectedDeviceName = device.name;
       _selectedDeviceImage = device.imagePath;
-      _step = _FlowStep.singleDevice;
+      _selectedBleDevice = device.bleDevice;
+      
+      if (device.isAlreadyOnline) {
+        // Device is already on network, go straight to success animation
+        _startConnect();
+      } else {
+        // Needs Wi-Fi setup
+        _step = device.bleDevice != null ? _FlowStep.wifiProvision : _FlowStep.singleDevice;
+      }
     });
   }
 
@@ -393,14 +357,6 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
         _ssidCtrl.text = payload.ssidHint!.trim();
       }
     });
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('QR scanned: ${payload.displayName}'),
-        duration: const Duration(seconds: 2),
-      ),
-    );
   }
 
   Future<void> _startWifiProvisioning() async {
@@ -413,57 +369,93 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
       );
       return;
     }
-    if (password.length < 8) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Wi-Fi password must be at least 8 characters.'),
-        ),
+
+    final setupProvider = context.read<DeviceSetupProvider>();
+    final bleService = context.read<BleProvisioningService>();
+    
+    // Find device if it was from scan
+    BluetoothDevice? deviceToProvision = _selectedBleDevice;
+    if (deviceToProvision == null) {
+      final results = bleService.scanResults;
+      if (results.isNotEmpty) {
+        // 1. Try to find match based on deviceId from QR
+        if (_scannedPayload != null) {
+          final targetId = _scannedPayload!.deviceId.toLowerCase();
+          for (final r in results) {
+            final devId = r.device.remoteId.str.toLowerCase();
+            final localName = r.advertisementData.localName.toLowerCase();
+            if (devId.contains(targetId) || localName.contains(targetId)) {
+              deviceToProvision = r.device;
+              break;
+            }
+          }
+        }
+        
+        // 2. Fallback: If still null, just pick the first "PROV_" device
+        if (deviceToProvision == null) {
+          try {
+            deviceToProvision = results.firstWhere(
+              (r) => r.advertisementData.localName.startsWith('PROV_')
+            ).device;
+          } catch (_) {
+            // Last resort: just pick the first available if uniquely identifying isn't possible
+            deviceToProvision = results.first.device;
+          }
+        }
+      }
+    }
+
+    if (deviceToProvision == null) {
+       ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No BLE device selected for provisioning.')),
       );
-      return;
+       return;
     }
 
     _connectingFromProvision = true;
     setState(() {
-      _connectingLabel = 'Sending Wi-Fi credentials...';
-      _connectingDetail =
-          'Configuring ${_selectedDeviceName.isEmpty ? 'ESP32-C3' : _selectedDeviceName} on "$ssid".';
+      _connectingLabel = 'Configuring Device...';
+      _connectingDetail = 'Sending Wi-Fi credentials to $_selectedDeviceName.';
       _step = _FlowStep.connecting;
     });
-    _progressCtrl.forward(from: 0);
+    _progressCtrl.repeat();
 
-    await Future.delayed(const Duration(milliseconds: 1800));
-    if (mounted && _step == _FlowStep.connecting) {
-      setState(() {
-        _connectingLabel = 'Finalizing device setup...';
-        _connectingDetail =
-            'Waiting for device to join Wi-Fi and publish online status.';
-      });
-    }
+    await setupProvider.provisionDevice(
+      device: deviceToProvision!,
+      ssid: ssid,
+      password: password,
+      pop: _scannedPayload?.pop,
+      brokerUri: _scannedPayload?.topicPrefix != null
+          ? _scannedPayload!.topicPrefix
+          : null,
+    );
 
-    await Future.delayed(const Duration(milliseconds: 1700));
-    await _saveSsid(ssid);
-    if (mounted) {
-      setState(() => _step = _FlowStep.connected);
+    if (!mounted) return;
+
+    if (bleService.status == ProvisioningStatus.success) {
+      await _saveSsid(ssid);
+      
+      // Wait for IP Discovery
+      int timeout = 0;
+      while (setupProvider.isDiscoveringIp && timeout < 20) {
+        if (!mounted) return;
+        await Future.delayed(const Duration(milliseconds: 500));
+        timeout++;
+      }
+      
+      if (mounted) setState(() => _step = _FlowStep.connected);
+    } else {
+      if (mounted) setState(() => _step = _FlowStep.failure);
     }
   }
 
   String _imageForDeviceModel(String model) {
-    final normalized = model.toLowerCase();
-    if (normalized.contains('webcam')) return 'assets/images/smart_webcam.png';
-    if (normalized.contains('v2')) return 'assets/images/smart_v2_cctv.png';
-    if (normalized.contains('v1')) return 'assets/images/smart_v1_cctv.png';
-    if (normalized.contains('speaker')) {
-      return 'assets/images/smart_speaker.png';
-    }
-    if (normalized.contains('router')) return 'assets/images/smart_router.png';
-    if (normalized.contains('lamp') || normalized.contains('light')) {
-      return 'assets/images/smart_lamp_white.png';
-    }
-    return 'assets/images/cctv_camera.png';
+    // We only care about the Smart Lamp / PZEM device in this project.
+    return 'assets/images/smart_lamp_white.png';
   }
 
   /// Whether to show the AppBar (hidden on connected screen)
-  bool get _showAppBar => _step != _FlowStep.connected;
+  bool get _showAppBar => _step != _FlowStep.connected && _step != _FlowStep.failure;
 
   /// Whether AppBar uses three-dot menu (for single device / connecting views)
   bool get _useMenu =>
@@ -480,7 +472,6 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
               surfaceTintColor: Colors.transparent,
               leading: GestureDetector(
                 onTap: () {
-                  // If inside a sub-flow, go back to manual grid
                   if (_step == _FlowStep.singleDevice) {
                     setState(() => _step = _FlowStep.manualGrid);
                     return;
@@ -538,24 +529,52 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
   }
 
   Widget _buildBody() {
+    final setupProvider = context.watch<DeviceSetupProvider>();
+    final bleResults = context.watch<BleProvisioningService>().scanResults;
+    final mqttTopics = setupProvider.discoveredTopics;
+
+    // 1. Map BLE results (Needs provisioning)
+    final nearbyDevices = bleResults.map((r) => _DeviceInfo(
+      name: r.advertisementData.localName.isEmpty ? 'Smart Lamp (Provision)' : r.advertisementData.localName,
+      imagePath: 'assets/images/smart_lamp_white.png',
+      category: 'Nearby',
+      bleDevice: r.device,
+    )).toList();
+
+    // 2. Map MQTT results (Already on network)
+    for (final topic in mqttTopics) {
+      final name = DeviceSetupProvider.topicToDisplayName(topic);
+      nearbyDevices.add(_DeviceInfo(
+        name: name,
+        imagePath: 'assets/images/smart_lamp_white.png',
+        category: 'Online',
+        mqttTopic: topic,
+        isAlreadyOnline: true,
+      ));
+    }
+
     switch (_step) {
       case _FlowStep.scanning:
         return _ScanningView(
           key: const ValueKey('scanning'),
           pulseCtrl: _pulseCtrl,
-          showDevices: true,
+          showDevices: false,
           tabIndex: _tabIndex,
           onTabChanged: _switchTab,
           onScanQr: _openScanner,
+          discoveredDevices: nearbyDevices,
+          onDeviceTap: _selectDevice,
         );
       case _FlowStep.devicesFound:
         return _ScanningView(
           key: const ValueKey('devicesFound'),
           pulseCtrl: _pulseCtrl,
-          showDevices: true,
+          showDevices: nearbyDevices.isNotEmpty,
           tabIndex: _tabIndex,
           onTabChanged: _switchTab,
           onScanQr: _openScanner,
+          discoveredDevices: nearbyDevices,
+          onDeviceTap: _selectDevice,
         );
       case _FlowStep.manualGrid:
         return _ManualGridView(
@@ -598,16 +617,29 @@ class _AddDeviceScreenState extends State<AddDeviceScreen>
           deviceName: _selectedDeviceName,
           deviceImage: _selectedDeviceImage,
           progressCtrl: _progressCtrl,
-          statusLabel: _connectingLabel,
-          statusDetail: _connectingDetail,
+          statusLabel:
+              context.read<DeviceSetupProvider>().isDiscoveringIp
+                  ? 'Discovering on network...'
+                  : _connectingLabel,
+          statusDetail:
+              context.read<DeviceSetupProvider>().isDiscoveringIp
+                  ? 'Searching for $_selectedDeviceName on your local network.'
+                  : _connectingDetail,
         );
       case _FlowStep.connected:
         return _ConnectedView(
           key: const ValueKey('connected'),
           deviceName: _selectedDeviceName,
           deviceImage: _selectedDeviceImage,
+          ipAddress: context.read<DeviceSetupProvider>().discoveredIp,
           onGoHome: () => Navigator.of(context).popUntil((r) => r.isFirst),
           onControl: () => Navigator.of(context).popUntil((r) => r.isFirst),
+        );
+      case _FlowStep.failure:
+        return _FailureView(
+          onRetry: _startWifiProvisioning,
+          onScanQr: _openScanner,
+          errorMessage: context.read<DeviceSetupProvider>().error ?? 'Provisioning failed.',
         );
     }
   }
@@ -821,6 +853,8 @@ class _ScanningView extends StatelessWidget {
   final int tabIndex;
   final ValueChanged<int> onTabChanged;
   final VoidCallback onScanQr;
+  final List<_DeviceInfo> discoveredDevices;
+  final ValueChanged<_DeviceInfo> onDeviceTap;
 
   const _ScanningView({
     super.key,
@@ -829,6 +863,8 @@ class _ScanningView extends StatelessWidget {
     required this.tabIndex,
     required this.onTabChanged,
     required this.onScanQr,
+    required this.discoveredDevices,
+    required this.onDeviceTap,
   });
 
   @override
@@ -840,7 +876,9 @@ class _ScanningView extends StatelessWidget {
 
         // Title
         Text(
-          'Looking for nearby devices...',
+          discoveredDevices.isEmpty 
+              ? 'Looking for nearby devices...' 
+              : '${discoveredDevices.length} devices found nearby',
           textAlign: TextAlign.center,
           style: AppTextStyles.heading2.copyWith(
             fontSize: 22,
@@ -854,7 +892,12 @@ class _ScanningView extends StatelessWidget {
 
         // Radar area
         Expanded(
-          child: _RadarArea(showDevices: showDevices, pulseCtrl: pulseCtrl),
+          child: _RadarArea(
+            showDevices: showDevices, 
+            pulseCtrl: pulseCtrl,
+            discoveredDevices: discoveredDevices,
+            onDeviceTap: onDeviceTap,
+          ),
         ),
 
         // Connect to All button
@@ -897,8 +940,15 @@ class _ScanningView extends StatelessWidget {
 class _RadarArea extends StatelessWidget {
   final bool showDevices;
   final AnimationController pulseCtrl;
+  final List<_DeviceInfo> discoveredDevices;
+  final ValueChanged<_DeviceInfo> onDeviceTap;
 
-  const _RadarArea({required this.showDevices, required this.pulseCtrl});
+  const _RadarArea({
+    required this.showDevices, 
+    required this.pulseCtrl,
+    required this.discoveredDevices,
+    required this.onDeviceTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -954,56 +1004,78 @@ class _RadarArea extends StatelessWidget {
   }
 
   List<Widget> _buildDeviceNodes(double radarSize) {
-    final devices = <_DeviceNodeData>[
-      _DeviceNodeData(
-        alignment: const Alignment(-0.42, -0.50),
-        imagePath: 'assets/images/cctv_camera.png',
-      ),
-      _DeviceNodeData(
-        alignment: const Alignment(0.48, -0.38),
-        imagePath: 'assets/images/smart_v1_cctv.png',
-      ),
-      _DeviceNodeData(
-        alignment: const Alignment(-0.65, 0.14),
-        imagePath: 'assets/images/smart_v2_cctv.png',
-      ),
-      _DeviceNodeData(
-        alignment: const Alignment(0.60, 0.24),
-        imagePath: 'assets/images/smart_webcam.png',
-      ),
-      _DeviceNodeData(
-        alignment: const Alignment(0.0, 0.58),
-        imagePath: 'assets/images/smart_router.png',
-      ),
-    ];
+    // Distribute devices around the circle
+    final count = discoveredDevices.length;
+    if (count == 0) return [];
 
-    return devices.map((d) {
+    return discoveredDevices.asMap().entries.map((entry) {
+      final index = entry.key;
+      final device = entry.value;
+      
+      // Calculate angle for positioning
+      final angle = (index * 2 * math.pi / count) - (math.pi / 2);
+      final radius = 0.35; // How far from center
+      
+      final alignment = Alignment(
+        math.cos(angle) * radius * 2, 
+        math.sin(angle) * radius * 2,
+      );
+
       return Align(
-        alignment: d.alignment,
-        child: Container(
-          padding: EdgeInsets.all(radarSize * 0.025),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withAlpha(15),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: SizedBox(
-            width: radarSize * 0.14,
-            height: radarSize * 0.14,
-            child: Image.asset(
-              d.imagePath,
-              fit: BoxFit.contain,
-              errorBuilder: (_, error, stackTrace) => Icon(
-                Icons.videocam_outlined,
-                size: radarSize * 0.10,
-                color: const Color(0xFF9CA3AF),
-              ),
+        alignment: alignment,
+        child: GestureDetector(
+          onTap: () => onDeviceTap(device),
+          child: Container(
+            padding: EdgeInsets.all(radarSize * 0.025),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: device.isAlreadyOnline 
+                ? Border.all(color: Colors.green, width: 2)
+                : null,
+              boxShadow: [
+                BoxShadow(
+                  color: device.isAlreadyOnline 
+                    ? Colors.green.withAlpha(30)
+                    : Colors.black.withAlpha(15),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Stack(
+              children: [
+                SizedBox(
+                  width: radarSize * 0.14,
+                  height: radarSize * 0.14,
+                  child: Image.asset(
+                    device.imagePath,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, error, stackTrace) => Icon(
+                      Icons.bluetooth_audio_rounded,
+                      size: radarSize * 0.10,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                if (device.isAlreadyOnline)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(
+                        color: Colors.green,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check,
+                        size: 10,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -2090,6 +2162,7 @@ class _ProgressRingPainter extends CustomPainter {
 class _ConnectedView extends StatelessWidget {
   final String deviceName;
   final String deviceImage;
+  final String? ipAddress;
   final VoidCallback onGoHome;
   final VoidCallback onControl;
 
@@ -2097,6 +2170,7 @@ class _ConnectedView extends StatelessWidget {
     super.key,
     required this.deviceName,
     required this.deviceImage,
+    this.ipAddress,
     required this.onGoHome,
     required this.onControl,
   });
@@ -2144,6 +2218,19 @@ class _ConnectedView extends StatelessWidget {
             ),
             textAlign: TextAlign.center,
           ),
+
+          if (ipAddress != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'IP: $ipAddress',
+              style: AppTextStyles.bodyMedium.copyWith(
+                fontSize: 13,
+                color: AppColors.primary,
+                fontWeight: FontWeight.w500,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
 
           const SizedBox(height: AppSpacing.xl),
 
@@ -2218,6 +2305,85 @@ class _ConnectedView extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ERROR / FAILURE VIEW
+// ═══════════════════════════════════════════════════════════════════════════════
+
+class _FailureView extends StatelessWidget {
+  final VoidCallback onRetry;
+  final VoidCallback onScanQr;
+  final String errorMessage;
+
+  const _FailureView({
+    required this.onRetry,
+    required this.onScanQr,
+    required this.errorMessage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.screenPadding),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: const BoxDecoration(
+              color: Color(0xFFFFEBEE),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.error_outline_rounded,
+              color: Colors.redAccent,
+              size: 64,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const Text(
+            'Setup Failed',
+            style: AppTextStyles.heading2,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            errorMessage,
+            style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          SizedBox(
+            width: double.infinity,
+            height: AppDimensions.buttonHeight,
+            child: ElevatedButton(
+              onPressed: onRetry,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppDimensions.radiusPill),
+                ),
+              ),
+              child: const Text('Retry Connection'),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextButton(
+            onPressed: onScanQr,
+            child: const Text('Scan QR Code instead'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
           ),
         ],
       ),

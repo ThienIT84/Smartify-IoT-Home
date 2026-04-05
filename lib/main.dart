@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:provider/provider.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/splash/screens/splash_screen.dart';
+import 'services/mqtt_service.dart';
+import 'services/ble_provisioning_service.dart';
+import 'services/mdns_service.dart';
+import 'features/device_setup/device_setup_provider.dart';
+import 'features/dashboard/dashboard_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,7 +28,28 @@ Future<void> main() async {
     debugPrint("Setup Error: $e");
   }
 
-  runApp(const SmartHomeApp());
+  // Initialize services
+  final mqttService = DashboardProvider.instance.mqttService;
+  final bleService = BleProvisioningService();
+  final mdnsService = MdnsService();
+
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider<MqttService>.value(value: mqttService),
+        ChangeNotifierProvider<BleProvisioningService>.value(value: bleService),
+        ChangeNotifierProvider<MdnsService>.value(value: mdnsService),
+        ChangeNotifierProvider<DeviceSetupProvider>(
+          create: (_) => DeviceSetupProvider(
+            mqttService: mqttService,
+            bleService: bleService,
+            mdnsService: mdnsService,
+          ),
+        ),
+      ],
+      child: const SmartHomeApp(),
+    ),
+  );
 }
 
 class SmartHomeApp extends StatelessWidget {

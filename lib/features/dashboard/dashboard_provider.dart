@@ -1,5 +1,7 @@
 import '../../../services/mqtt_service.dart';
+import '../../../services/mdns_service.dart';
 import '../../../core/constants/app_constants.dart';
+import 'package:flutter/foundation.dart';
 
 /// Business logic for dashboard operations.
 ///
@@ -13,9 +15,22 @@ class DashboardProvider {
 
   MqttService get mqttService => _mqttService;
 
-  /// Connect to MQTT broker.
-  Future<void> connectMqtt() async {
-    await _mqttService.connect(AppConstants.mqttBrokerAddress);
+  /// Connect to MQTT broker using mDNS discovery with fallback.
+  Future<void> connectMqtt({MdnsService? mdnsService}) async {
+    String server = AppConstants.mqttBrokerAddress;
+
+    if (mdnsService != null) {
+      debugPrint('DashboardProvider: Attempting mDNS discovery for ${AppConstants.mqttBrokerHostname}...');
+      final resolvedIp = await mdnsService.resolveHostname(AppConstants.mqttBrokerHostname);
+      if (resolvedIp != null) {
+        debugPrint('DashboardProvider: mDNS Discovery success -> $resolvedIp');
+        server = resolvedIp;
+      } else {
+        debugPrint('DashboardProvider: mDNS Discovery failed, using fallback: $server');
+      }
+    }
+
+    await _mqttService.connect(server);
   }
 
   /// Toggle relay state.
