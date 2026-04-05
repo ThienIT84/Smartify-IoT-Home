@@ -4,12 +4,16 @@ import 'package:mqtt_client/mqtt_server_client.dart';
 import 'dart:async';
 import 'dart:convert';
 import '../core/models/pzem_data.dart';
+import '../services/supabase_service.dart';
 
 class MqttService {
+
   late MqttServerClient client;
   final ValueNotifier<bool> isConnected = ValueNotifier(false);
   final ValueNotifier<bool> relayState = ValueNotifier(false);
   final ValueNotifier<PzemData> pzemData = ValueNotifier(PzemData.empty());
+
+  DateTime? _lastLoggedAt;
 
   // Default Topics
   final String cmdTopic = 'esp32c3/lamp/set';
@@ -66,11 +70,22 @@ class MqttService {
       } else if (topic == pzemTopic) {
         try {
           final data = jsonDecode(pt);
-          pzemData.value = PzemData.fromJson(data);
+          final newData = PzemData.fromJson(data);
+          pzemData.value = newData; // Update UI every 2s (real-time)
+
+          // Log to Supabase every 20 seconds
+          final now = DateTime.now();
+          if (_lastLoggedAt == null || 
+              now.difference(_lastLoggedAt!) >= const Duration(seconds: 20)) {
+            SupabaseService.instance.logPowerMetric(newData.toJson());
+            _lastLoggedAt = now;
+            debugPrint('MqttService: Logged 20s interval power metric to Supabase');
+          }
         } catch (e) {
           debugPrint('Error parsing PZEM data: $e');
         }
       }
+
     });
   }
 

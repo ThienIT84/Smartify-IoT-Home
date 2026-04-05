@@ -3,7 +3,13 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_dimensions.dart';
+import 'voltage_monitor_screen.dart';
 import '../../device_setup/widgets/smart_bulb_painter.dart';
+import '../../../services/supabase_service.dart';
+
+import '../../../features/dashboard/dashboard_provider.dart';
+import '../../../core/models/pzem_data.dart';
+import 'dart:async';
 
 // ─── Period options ───────────────────────────────────────────────────────────
 
@@ -53,62 +59,22 @@ const _chartDataMap = {
   ),
   _Period.thisYear: _ChartData(
     [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ],
     [
-      820.0,
-      740.0,
-      910.0,
-      680.0,
-      950.0,
-      880.0,
-      760.0,
-      800.0,
-      870.0,
-      785.0,
-      820.0,
-      958.0,
+      820.0, 740.0, 910.0, 680.0, 950.0, 880.0,
+      760.0, 800.0, 870.0, 785.0, 820.0, 958.0,
     ],
   ),
   _Period.lastYear: _ChartData(
     [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ],
     [
-      750.0,
-      690.0,
-      840.0,
-      620.0,
-      880.0,
-      810.0,
-      700.0,
-      740.0,
-      800.0,
-      720.0,
-      760.0,
-      890.0,
+      750.0, 690.0, 840.0, 620.0, 880.0, 810.0,
+      700.0, 740.0, 800.0, 720.0, 760.0, 890.0,
     ],
   ),
   _Period.allTime: _ChartData(
@@ -121,8 +87,6 @@ const _chartDataMap = {
   ),
 };
 
-// ─── Reports Screen ───────────────────────────────────────────────────────────
-
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
 
@@ -131,13 +95,49 @@ class ReportsScreen extends StatefulWidget {
 }
 
 class _ReportsScreenState extends State<ReportsScreen> {
-  _Period _period = _Period.last6Months;
-  int _selectedBarIndex = 3; // Oct highlighted by default
+  _Period _period = _Period.today;
+  int _selectedBarIndex = 0;
+  List<PzemData> _history = [];
+  bool _isLoading = true;
 
-  _ChartData get _data => _chartDataMap[_period]!;
+  @override
+  void initState() {
+    super.initState();
+    _fetchHistory();
+  }
 
-  double get _thisMonth => 825.40;
+  Future<void> _fetchHistory() async {
+    setState(() => _isLoading = true);
+    try {
+      final data = await SupabaseService.instance.getPowerMetricsHistory(
+        deviceId: '00000000-0000-0000-0000-000000000001',
+        limit: 50,
+      );
+      if (mounted) {
+        setState(() {
+          _history = data.map((e) => PzemData.fromJson(e)).toList();
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error fetching history: $e');
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  _ChartData get _data {
+    if (_history.isEmpty) return _chartDataMap[_period] ?? _chartDataMap[_Period.today]!;
+    
+    // Last 6 points for "Today" visualization
+    final subset = _history.take(6).toList().reversed.toList();
+    final labels = subset.map((e) => '${e.timestamp.hour}:${e.timestamp.minute}').toList();
+    final values = subset.map((e) => e.power).toList(); // Use Watts for detail
+    
+    return _ChartData(labels, values);
+  }
+
   double get _prevMonth => 958.75;
+
 
   Future<void> _openPeriodSheet() async {
     final result = await showModalBottomSheet<_Period>(
@@ -223,32 +223,40 @@ class _ReportsScreenState extends State<ReportsScreen> {
               const SizedBox(height: AppSpacing.md),
 
               // ── Summary cards ─────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.screenPadding,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _SummaryCard(
-                        label: 'This month',
-                        value: _thisMonth,
-                        icon: Icons.bolt,
-                        iconBg: const Color(0xFFFF9800),
-                      ),
+              ValueListenableBuilder<PzemData>(
+                valueListenable: DashboardProvider.instance.mqttService.pzemData,
+                builder: (context, currentPzem, _) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.screenPadding,
                     ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: _SummaryCard(
-                        label: 'Previous month',
-                        value: _prevMonth,
-                        icon: Icons.bolt,
-                        iconBg: AppColors.primary,
-                      ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _SummaryCard(
+                            label: 'Current Power',
+                            value: currentPzem.power,
+                            unit: 'W',
+                            icon: Icons.bolt,
+                            iconBg: const Color(0xFFFF9800),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: _SummaryCard(
+                            label: 'Energy (Total)',
+                            value: currentPzem.energy,
+                            unit: 'kWh',
+                            icon: Icons.bolt,
+                            iconBg: AppColors.primary,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
+
 
               const SizedBox(height: AppSpacing.md),
 
@@ -376,29 +384,46 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   childAspectRatio: 1.3,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  children: const [
-                    _DeviceCard(
-                      name: 'Smart Lamp',
-                      count: '12 devices',
-                      kwh: 184.69,
-                      cost: 27.70,
-                      icon: Icons.lightbulb_outline,
+                  children: [
+                    ValueListenableBuilder<PzemData>(
+                      valueListenable: DashboardProvider.instance.mqttService.pzemData,
+                      builder: (context, pzem, _) {
+                        // Scaling: energy is in Wh, convert to kWh for display
+                        final kwhValue = pzem.energy / 1000.0;
+                        return _DeviceCard(
+                          name: 'Smart Lamp',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const VoltageMonitorScreen(),
+                              ),
+                            );
+                          },
+                          count: '${pzem.power.toStringAsFixed(1)} W',
+                          kwh: kwhValue,
+                          cost: kwhValue * 0.15,
+                          icon: Icons.lightbulb_outline,
+                        );
+
+
+                      },
                     ),
-                    _DeviceCard(
+                    const _DeviceCard(
                       name: 'Smart VI CCTV',
                       count: '3 devices',
                       kwh: 125.73,
                       cost: 18.86,
                       icon: Icons.videocam_outlined,
                     ),
-                    _DeviceCard(
+                    const _DeviceCard(
                       name: 'Smart Camera',
                       count: '2 devices',
                       kwh: 106.45,
                       cost: 15.97,
                       icon: Icons.camera_alt_outlined,
                     ),
-                    _DeviceCard(
+                    const _DeviceCard(
                       name: 'Smart Plug',
                       count: '5 devices',
                       kwh: 98.24,
@@ -408,6 +433,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ],
                 ),
               ),
+
 
               const SizedBox(height: AppSpacing.xl),
             ],
@@ -423,19 +449,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
 class _SummaryCard extends StatelessWidget {
   final String label;
   final double value;
+  final String unit;
   final IconData icon;
   final Color iconBg;
 
   const _SummaryCard({
     required this.label,
     required this.value,
+    this.unit = 'kWh',
     required this.icon,
     required this.iconBg,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cost = (value * 0.15).toStringAsFixed(2); // ~$0.15/kWh
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -473,27 +500,20 @@ class _SummaryCard extends StatelessWidget {
                   text: TextSpan(
                     children: [
                       TextSpan(
-                        text: value.toStringAsFixed(2),
+                        text: value.toStringAsFixed(1),
                         style: AppTextStyles.heading3.copyWith(
-                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
                           fontSize: 18,
                         ),
                       ),
-                      const TextSpan(
-                        text: ' kWh',
-                        style: TextStyle(
-                          fontSize: 11,
+                      TextSpan(
+                        text: ' $unit',
+                        style: AppTextStyles.caption.copyWith(
                           color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w400,
+                          fontSize: 12,
                         ),
                       ),
                     ],
-                  ),
-                ),
-                Text(
-                  '\$$cost',
-                  style: AppTextStyles.caption.copyWith(
-                    color: AppColors.textSecondary,
                   ),
                 ),
               ],
@@ -506,6 +526,7 @@ class _SummaryCard extends StatelessWidget {
 }
 
 // ─── Bar chart ────────────────────────────────────────────────────────────────
+
 
 class _BarChart extends StatelessWidget {
   final _ChartData data;
@@ -628,6 +649,7 @@ class _DeviceCard extends StatelessWidget {
   final double kwh;
   final double cost;
   final IconData icon;
+  final VoidCallback? onTap;
 
   const _DeviceCard({
     required this.name,
@@ -635,25 +657,33 @@ class _DeviceCard extends StatelessWidget {
     required this.kwh,
     required this.cost,
     required this.icon,
+    this.onTap,
   });
+
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(AppDimensions.radiusLarge),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(6),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(AppDimensions.radiusLarge),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withAlpha(6),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+
         children: [
           // Icon + kWh row
           Row(
@@ -715,18 +745,23 @@ class _DeviceCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
-                Icons.chevron_right,
-                color: AppColors.textTertiary,
-                size: 18,
+                  const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textTertiary,
+                    size: 18,
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
+
   }
 }
+
+
 
 // ─── Period bottom sheet ──────────────────────────────────────────────────────
 

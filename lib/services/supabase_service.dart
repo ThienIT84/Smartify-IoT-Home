@@ -48,4 +48,34 @@ class SupabaseService {
       UserAttributes(password: newPassword),
     );
   }
+
+  /// Log power metrics to the database.
+  Future<void> logPowerMetric(Map<String, dynamic> data) async {
+    await client.from('power_metrics').insert(data);
+  }
+
+  /// Get historical power data for charts.
+  Future<List<Map<String, dynamic>>> getPowerMetricsHistory({
+    required String deviceId,
+    int limit = 20,
+  }) async {
+    final response = await client
+        .from('power_metrics')
+        .select()
+        .eq('device_id', deviceId)
+        .order('recorded_at', ascending: false)
+        .limit(limit);
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  /// Subscribe to real-time power metrics updates.
+  Stream<List<Map<String, dynamic>>> getPowerMetricsStream(String deviceId) {
+    return client
+        .from('power_metrics')
+        .stream(primaryKey: ['id'])
+        .eq('device_id', deviceId)
+        .order('recorded_at', ascending: false)
+        .limit(1);
+  }
 }
+
