@@ -32,7 +32,14 @@ class MqttService {
     client.pongCallback = _pong;
 
     try {
-      await client.connect();
+      await client.connect().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () {
+          debugPrint('MqttService: Connection timeout after 3s');
+          client.disconnect();
+          return null;
+        },
+      );
     } catch (e) {
       debugPrint('MQTT Exception: $e');
       client.disconnect();

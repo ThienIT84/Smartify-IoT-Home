@@ -830,13 +830,15 @@ class _DeviceImage extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: Image.asset(
-        imagePath,
-        fit: BoxFit.contain,
-        errorBuilder: (_, error, stackTrace) => Icon(
-          Icons.devices_other,
-          size: size * 0.5,
-          color: AppColors.textTertiary,
+      child: ClipOval(
+        child: Image.asset(
+          imagePath,
+          fit: BoxFit.contain,
+          errorBuilder: (_, error, stackTrace) => Icon(
+            Icons.devices_other,
+            size: size * 0.5,
+            color: AppColors.textTertiary,
+          ),
         ),
       ),
     );
@@ -1029,7 +1031,7 @@ class _RadarArea extends StatelessWidget {
             padding: EdgeInsets.all(radarSize * 0.025),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
+              shape: BoxShape.circle,
               border: device.isAlreadyOnline 
                 ? Border.all(color: Colors.green, width: 2)
                 : null,
@@ -1048,13 +1050,15 @@ class _RadarArea extends StatelessWidget {
                 SizedBox(
                   width: radarSize * 0.14,
                   height: radarSize * 0.14,
-                  child: Image.asset(
-                    device.imagePath,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, error, stackTrace) => Icon(
-                      Icons.bluetooth_audio_rounded,
-                      size: radarSize * 0.10,
-                      color: AppColors.primary,
+                  child: ClipOval(
+                    child: Image.asset(
+                      device.imagePath,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, error, stackTrace) => Icon(
+                        Icons.bluetooth_audio_rounded,
+                        size: radarSize * 0.10,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
                 ),
@@ -1281,20 +1285,22 @@ class _DeviceCard extends StatelessWidget {
         children: [
           Expanded(
             child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8F9FC),
-                borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
               ),
               child: Center(
-                child: Image.asset(
-                  device.imagePath,
-                  fit: BoxFit.contain,
-                  width: double.infinity,
-                  height: double.infinity,
-                  errorBuilder: (_, error, stackTrace) => Icon(
-                    Icons.devices_other,
-                    size: 60,
-                    color: AppColors.textTertiary,
+                child: ClipOval(
+                  child: Image.asset(
+                    device.imagePath,
+                    fit: BoxFit.contain,
+                    width: double.infinity,
+                    height: double.infinity,
+                    errorBuilder: (_, error, stackTrace) => Icon(
+                      Icons.devices_other,
+                      size: 60,
+                      color: AppColors.textTertiary,
+                    ),
                   ),
                 ),
               ),
@@ -1399,18 +1405,20 @@ class _SingleDeviceView extends StatelessWidget {
                 ? Container(
                     width: 260,
                     height: 260,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8F9FC),
-                      borderRadius: BorderRadius.circular(20),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
                     ),
                     child: Center(
-                      child: Image.asset(
-                        'assets/images/smart_lamp_yellow.png',
-                        width: 200,
-                        height: 200,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, error, stackTrace) =>
-                            const SmartBulbIllustration(isOn: true, size: 180),
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/images/smart_lamp_yellow.png',
+                          width: 200,
+                          height: 200,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, error, stackTrace) =>
+                              const SmartBulbIllustration(isOn: true, size: 180),
+                        ),
                       ),
                     ),
                   )

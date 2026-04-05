@@ -28,8 +28,16 @@ class MdnsService extends ChangeNotifier {
     }
 
     // 2. Fallback to Service Discovery if direct lookup fails
-    // Note: This assumes the device advertises at least one service (_http._tcp or similar)
-    return await _discoverViaService('_http._tcp', hostname);
+    // Try multiple common service types that ESP32 might advertise
+    final serviceTypes = ['_arduino._tcp', '_http._tcp', '_mqtt._tcp'];
+    
+    for (final type in serviceTypes) {
+      final ip = await _discoverViaService(type, hostname);
+      if (ip != null) return ip;
+    }
+    
+    debugPrint('MdnsService: No IP resolved after trying multiple service types.');
+    return null;
   }
 
   Future<String?> _discoverViaService(String serviceType, String targetHostname) async {
@@ -44,31 +52,51 @@ class MdnsService extends ChangeNotifier {
       discovery = await startDiscovery(serviceType, ipLookupType: IpLookupType.any);
       
       String? resolvedIp;
-      
-      // Define the listener as a named function so we can remove it later
+
+      // Helper to process a found service
+      void processService(Service service) {
+        final host = service.host;
+        final addresses = service.addresses;
+        String? ip;
+        
+        if (addresses != null && addresses.isNotEmpty) {
+          ip = addresses.first.address;
+        }
+        
+        debugPrint('MdnsService: INFO - Discovered service:');
+        debugPrint('  - Name: ${service.name}');
+        debugPrint('  - Type: ${service.type}');
+        debugPrint('  - Host: $host');
+        debugPrint('  - IP: $ip');
+        
+        final lowerTarget = targetHostname.toLowerCase();
+        final lowerHost = host?.toLowerCase() ?? '';
+        final lowerName = service.name?.toLowerCase() ?? '';
+
+        if (lowerHost.contains(lowerTarget) || lowerName.contains(lowerTarget)) {
+          debugPrint('MdnsService: MATCH FOUND! -> $ip');
+          resolvedIp = ip;
+        }
+      }
+
+      // 1. Check services already found during bridge initialization
+      for (final s in discovery.services) {
+        processService(s);
+        if (resolvedIp != null) break;
+      }
+
+      // 2. Define and add the listener for new services
       void serviceListener(Service service, ServiceStatus status) {
         if (status == ServiceStatus.found) {
-          final host = service.host;
-          final addresses = service.addresses;
-          String? ip;
-          
-          if (addresses != null && addresses.isNotEmpty) {
-            ip = addresses.first.address;
-          }
-          
-          debugPrint('MdnsService: Discovered ${service.name} at $host ($ip)');
-          
-          if (host != null && (host.contains(targetHostname) || (service.name != null && service.name!.contains(targetHostname)))) {
-            resolvedIp = ip;
-          }
+          processService(service);
         }
       }
 
       // Add the listener
       discovery.addServiceListener(serviceListener);
 
-      // Wait up to 5 seconds for discovery
-      await Future.delayed(const Duration(seconds: 5));
+      // Wait up to 2 seconds for discovery (ESPs usually respond fast)
+      await Future.delayed(const Duration(seconds: 2));
       
       // Clean up: remove listener, then stop discovery
       discovery.removeServiceListener(serviceListener);

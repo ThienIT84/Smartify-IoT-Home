@@ -7,6 +7,7 @@ import '../../../core/theme/app_dimensions.dart';
 import '../../device_setup/widgets/smart_bulb_painter.dart';
 import '../../dashboard/dashboard_provider.dart';
 import '../../../services/mqtt_service.dart';
+import '../widgets/schedule_bottom_sheet.dart';
 
 class LedControlScreen extends StatefulWidget {
   final bool initialState;
@@ -75,8 +76,10 @@ class _LedControlScreenState extends State<LedControlScreen>
         : _isOn;
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF9F9F9),
       appBar: AppBar(
         elevation: 0,
+        backgroundColor: Colors.transparent,
         leading: GestureDetector(
           onTap: () => Navigator.of(context).pop(),
           child: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
@@ -97,93 +100,108 @@ class _LedControlScreenState extends State<LedControlScreen>
       body: Column(
         children: [
           // ── Device info row ───────────────────────────────────────────────
+          // ── Device info card ───────────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.screenPadding,
               vertical: AppSpacing.md,
             ),
-            child: Row(
-              children: [
-                // Mini bulb icon
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.border),
+            child: Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(AppDimensions.radiusMedium),
+                border: Border.all(color: const Color(0xFFF0F1F5)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withAlpha(5),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
                   ),
-                  child: Center(
-                    child: Image.asset(
-                      widget.deviceImagePath,
-                      width: 34,
-                      height: 34,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, error, stackTrace) =>
-                          SmartBulbIllustration(isOn: _isOn, size: 26),
+                ],
+              ),
+              child: Row(
+                children: [
+                  // Mini bulb icon
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryFaint,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: ClipOval(
+                        child: Image.asset(
+                          widget.deviceImagePath,
+                          width: 32,
+                          height: 32,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, error, stackTrace) =>
+                              SmartBulbIllustration(isOn: _isOn, size: 26),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            widget.deviceName,
-                            style: AppTextStyles.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (widget.deviceName == 'Smart Lamp') ...[
-                            const SizedBox(width: 8),
-                            ValueListenableBuilder<bool>(
-                              valueListenable: DashboardProvider
-                                  .instance.mqttService.isConnected,
-                              builder: (context, isConnected, child) {
-                                return Icon(
-                                  Icons.wifi_rounded,
-                                  size: 14,
-                                  color: isConnected
-                                      ? const Color(0xFF4CAF50)
-                                      : const Color(0xFFA4A7B1),
-                                );
-                              },
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              widget.deviceName,
+                              style: AppTextStyles.heading3.copyWith(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
-                        ],
-                      ),
-                      Text(
-                        widget.roomName,
-                        style: AppTextStyles.caption,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                        ),
+                        Text(
+                          widget.roomName,
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                // Toggle switch
-                widget.deviceName == 'Smart Lamp'
-                    ? ValueListenableBuilder<bool>(
-                        valueListenable:
-                            DashboardProvider.instance.mqttService.relayState,
-                        builder: (context, isOn, child) {
-                          return Switch(
-                            value: isOn,
+                  const SizedBox(width: AppSpacing.sm),
+                  // Toggle switch
+                  Transform.scale(
+                    scale: 0.9,
+                    child: widget.deviceName == 'Smart Lamp'
+                        ? ValueListenableBuilder<bool>(
+                            valueListenable:
+                                DashboardProvider.instance.mqttService.relayState,
+                            builder: (context, isOn, child) {
+                              return Switch(
+                                value: isOn,
+                                onChanged: _toggle,
+                                activeColor: Colors.white,
+                                activeTrackColor: AppColors.primary,
+                                inactiveThumbColor: Colors.white,
+                                inactiveTrackColor: const Color(0xFFE2E4EA),
+                              );
+                            },
+                          )
+                        : Switch(
+                            value: _isOn,
                             onChanged: _toggle,
-                            activeThumbColor: AppColors.primary,
-                          );
-                        },
-                      )
-                    : Switch(
-                        value: _isOn,
-                        onChanged: _toggle,
-                        activeThumbColor: AppColors.primary,
-                      ),
-              ],
+                            activeColor: Colors.white,
+                            activeTrackColor: AppColors.primary,
+                            inactiveThumbColor: Colors.white,
+                            inactiveTrackColor: const Color(0xFFE2E4EA),
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
 
@@ -257,7 +275,9 @@ class _LedControlScreenState extends State<LedControlScreen>
               AppSpacing.lg,
             ),
             child: GestureDetector(
-              onTap: () {},
+              onTap: () {
+                showScheduleBottomSheet(context);
+              },
               child: Container(
                 width: double.infinity,
                 height: 52,
@@ -307,7 +327,7 @@ class _WhiteTab extends StatelessWidget {
                 constraints.maxHeight * 0.92,
               );
               final dialSize = rawDial.clamp(180.0, 260.0).toDouble();
-              final iconSize = (dialSize * 0.42).clamp(78.0, 112.0).toDouble();
+              final iconSize = (dialSize * 0.58).clamp(100.0, 145.0).toDouble();
 
               return Center(
                 child: SizedBox(
@@ -322,13 +342,41 @@ class _WhiteTab extends StatelessWidget {
                           brightness: isOn ? brightness : 0,
                         ),
                       ),
-                      Image.asset(
-                        deviceImagePath,
-                        width: iconSize,
-                        height: iconSize,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, error, stackTrace) =>
-                            SmartBulbIllustration(isOn: isOn, size: iconSize),
+                      // Concentric circles frame around the bulb
+                      Container(
+                        width: dialSize * 0.75,
+                        height: dialSize * 0.75,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: const Color(0xFFF0F1F5),
+                            width: 1.2,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Container(
+                          width: dialSize * 0.62,
+                          height: dialSize * 0.62,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFFF0F1F5),
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Center(
+                            child: ClipOval(
+                              child: Image.asset(
+                                deviceImagePath,
+                                width: iconSize,
+                                height: iconSize,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, error, stackTrace) =>
+                                    SmartBulbIllustration(isOn: isOn, size: iconSize),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -394,7 +442,7 @@ class _WhiteTab extends StatelessWidget {
 // ─── Arc dial painter ─────────────────────────────────────────────────────────
 
 class _ArcDialPainter extends CustomPainter {
-  final double brightness; // 0.0 – 1.0
+  final double brightness; // 0.0 – 1.0 (used as thumb position)
 
   _ArcDialPainter({required this.brightness});
 
@@ -404,62 +452,43 @@ class _ArcDialPainter extends CustomPainter {
     final cy = size.height / 2;
     final r = size.width / 2 - 20;
 
-    // Arc spans from ~210° to ~330° (bottom gap)
-    const startAngle = 145 * math.pi / 180;
-    const sweepAngle = 250 * math.pi / 180;
+    // Arc spans from ~145° to ~395° (Open horseshoe at the bottom)
+    const startAngle = 140 * math.pi / 180;
+    const sweepAngle = 260 * math.pi / 180;
 
     final rect = Rect.fromCircle(center: Offset(cx, cy), radius: r);
 
-    // Background track — light blue/grey gradient
+    // Warm-to-Cool Gradient Track (Background)
     final trackPaint = Paint()
       ..shader = SweepGradient(
         startAngle: startAngle,
         endAngle: startAngle + sweepAngle,
-        colors: const [Color(0xFFE3E8FF), Color(0xFFD0D8FF)],
+        colors: const [
+          Color(0xFFFFD54F), // Warm Yellow
+          Colors.white,      // Neutral
+          Color(0xFFD1E0FF), // Cool Blue
+        ],
+        stops: const [0.0, 0.5, 1.0],
       ).createShader(rect)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 28
+      ..strokeWidth = 32
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(rect, startAngle, sweepAngle, false, trackPaint);
 
-    if (brightness <= 0) return;
-
-    // Active arc — warm yellow gradient
-    final activePaint = Paint()
-      ..shader = SweepGradient(
-        startAngle: startAngle,
-        endAngle: startAngle + sweepAngle * brightness,
-        colors: const [Color(0xFFFFD54F), Color(0xFFFFB300)],
-      ).createShader(rect)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 28
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      rect,
-      startAngle,
-      sweepAngle * brightness,
-      false,
-      activePaint,
-    );
-
-    // Thumb circle at end of active arc
+    // Thumb circle at position
     final thumbAngle = startAngle + sweepAngle * brightness;
     final tx = cx + r * math.cos(thumbAngle);
     final ty = cy + r * math.sin(thumbAngle);
 
+    // White thumb with subtle border
     canvas.drawCircle(Offset(tx, ty), 16, Paint()..color = Colors.white);
     canvas.drawCircle(
       Offset(tx, ty),
       16,
       Paint()
-        ..color = AppColors.border
+        ..color = const Color(0xFFE2E4EA)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5,
-    );
-    canvas.drawCircle(
-      Offset(tx, ty),
-      8,
-      Paint()..color = const Color(0xFFFFB300),
     );
   }
 
@@ -570,19 +599,45 @@ class _ColorTabState extends State<_ColorTab> {
                               ),
                             ],
                           ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          child: Stack(
+                            alignment: Alignment.center,
                             children: [
-                              Image.asset(
-                                widget.deviceImagePath,
-                                width: size * 0.18,
-                                height: size * 0.18,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, error, stackTrace) =>
-                                    SmartBulbIllustration(
-                                      isOn: true,
-                                      size: size * 0.18,
+                              // Concentric circles frame
+                              Container(
+                                width: size * 0.75,
+                                height: size * 0.75,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withAlpha(80),
+                                    width: 1.2,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Container(
+                                  width: size * 0.62,
+                                  height: size * 0.62,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white.withAlpha(80),
+                                      width: 1.2,
                                     ),
+                                  ),
+                                ),
+                              ),
+                              ClipOval(
+                                child: Image.asset(
+                                  widget.deviceImagePath,
+                                  width: size * 0.38,
+                                  height: size * 0.38,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, error, stackTrace) =>
+                                      SmartBulbIllustration(
+                                        isOn: true,
+                                        size: size * 0.38,
+                                      ),
+                                ),
                               ),
                             ],
                           ),

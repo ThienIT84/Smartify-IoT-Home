@@ -7,8 +7,11 @@ class AppConstants {
   /// MQTT broker hostname for mDNS resolution.
   static const String mqttBrokerHostname = 'thanhthien';
 
-  /// MQTT broker address used as fallback.
+  /// MQTT broker address used as fallback (Emulator).
   static const String mqttBrokerAddress = '10.0.2.2';
+
+  /// MQTT broker static IP for real-device fallback.
+  static const String mqttBrokerStaticIp = '10.169.73.193';
 
   /// Environment variable keys used to load configuration.
   static const String supabaseUrlEnv = 'SUPABASE_URL';
